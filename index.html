@@ -274,7 +274,7 @@ svg.i{width:1.1em;height:1.1em;fill:currentColor;vertical-align:-.18em;flex:none
 </main>
 
 <script>
-const THEME = {"id": "oree", "nom": "Orée", "version": "0.5", "mots": {"collection": "Grimoire", "peuple": "Peuple", "choisir": "Choisis ton peuple", "chargement": "On prépare les cartes…", "une": "une luciole", "res": "luciole", "ress": "lucioles", "deress": "de lucioles", "paient": "Ce sont elles qui paient tes cartes."}, "eclats": {"elfes": ["#d9ff9a", "#7ddc5a", "#fff6c0"], "noirs": ["#e58cff", "#9a4dff", "#ffd0ff"], "druides": ["#ffd27a", "#c98a3a", "#cfe88a"], "fees": ["#ffb3d1", "#fff0c0", "#ff7ab0"], "ondins": ["#9af5ff", "#4ac6e0", "#eaffff"], "nains": ["#ffb36b", "#ff6a2a", "#ffe9b0"], "gobelins": ["#e8ffa0", "#a8c43a", "#ffe9a8"], "dragons": ["#ffd07a", "#ff4a2a", "#fff0c0"], "neutre": ["#dfe9ff", "#9fb4e0", "#ffe9b0"]}}, COUSU = '349cf0ff'; // COUSU : deux jeux ne jouent ensemble que s'ils ont les mêmes cartes et les mêmes règles
+const THEME = {"id": "oree", "nom": "Orée", "version": "0.5.1", "mots": {"collection": "Grimoire", "peuple": "Peuple", "choisir": "Choisis ton peuple", "chargement": "On prépare les cartes…", "une": "une luciole", "res": "luciole", "ress": "lucioles", "deress": "de lucioles", "paient": "Ce sont elles qui paient tes cartes."}, "eclats": {"elfes": ["#d9ff9a", "#7ddc5a", "#fff6c0"], "noirs": ["#e58cff", "#9a4dff", "#ffd0ff"], "druides": ["#ffd27a", "#c98a3a", "#cfe88a"], "fees": ["#ffb3d1", "#fff0c0", "#ff7ab0"], "ondins": ["#9af5ff", "#4ac6e0", "#eaffff"], "nains": ["#ffb36b", "#ff6a2a", "#ffe9b0"], "gobelins": ["#e8ffa0", "#a8c43a", "#ffe9a8"], "dragons": ["#ffd07a", "#ff4a2a", "#fff0c0"], "neutre": ["#dfe9ff", "#9fb4e0", "#ffe9b0"]}}, COUSU = '349cf0ff'; // COUSU : deux jeux ne jouent ensemble que s'ils ont les mêmes cartes et les mêmes règles
 const POIDS_IMG = {"druides": 1118450, "elfes": 802688, "noirs": 894988, "nains": 905336, "neutre": 1586101, "dragons": 1589320, "fees": 1340356, "ondins": 1040096, "gobelins": 1019483, "commun": 1091891}, VERS_IMG = {"druides": "c144c9", "elfes": "32e30b", "noirs": "c336a1", "nains": "803071", "neutre": "b3249d", "dragons": "ba3679", "fees": "64602a", "ondins": "668a1a", "gobelins": "ccee41", "commun": "8169a0"}, WEB = true;
 /* ============ CARTES ============
    c : coût en lucioles · fam : famille · at/pv : attaque et vie · k : talents
@@ -1226,10 +1226,12 @@ $('#accueil').style.backgroundImage = $('#fond-large').style.backgroundImage = `
 /* ============ RELAIS ============
    Relie les téléphones quand le jeu est une page web ordinaire : pas de compte, pas de serveur à entretenir.
    On passe par des relais de messages publics et gratuits (MQTT sur WebSocket), plusieurs à la fois : si l'un tombe, l'autre suffit.
+   Un troisième, ntfy, ne sert que de secours : il passe par de simples pages web, donc même là où le Wi-Fi bloque les autres.
    Chaque téléphone y dépose sa fiche, toujours complète et datée, chiffrée avec le code de la table : le relais ne voit que du bruit.
    Une fiche importante (un défi, un coup pas encore reçu) y reste accrochée pour celui qui n'est pas là.
    Même mode d'emploi que la salle de Claude : presence, onPeers, onConnection, peers, connected. */
 const RELAIS = window.__relais || THEME.relais || ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'];
+const SECOURS = window.__secours ?? THEME.secours ?? 'https://ntfy.sh';
 const LETTRES = '23456789abcdefghjkmnpqrstuvwxyz', estTable = c => typeof c === 'string' && /^[2-9a-hjkmnp-z]{8}$/.test(c), codeNeuf = (n = 8) => [...crypto.getRandomValues(new Uint8Array(n))].map(x => LETTRES[x % LETTRES.length]).join('');
 
 function fil(url, qui, recoit, change) { // un fil vers un relais : il s'ouvre, s'abonne, et se répare tout seul
@@ -1252,30 +1254,48 @@ function fil(url, qui, recoit, change) { // un fil vers un relais : il s'ouvre, 
     ferme() { mort = true; coupe(); }, reveille() { if (mort) return; if (!ws || ws.readyState > 1) { essais = 0; return ouvre(); } if (ok) { const t = Date.now(); dit(paquet(0xC0, [])); setTimeout(() => { if (ok && vu < t) { essais = 0; plusTard(); } }, 3500); } } };
 }
 
+function filSecours(base, recoit, change) { // ntfy : on écoute en continu, on parle peu (le service limite le nombre de messages par jour)
+  let es = null, ok = false, mort = false, sujets = [], depuis = '12h', plus = 0, essais = 0, t0 = 0; const pose = v => { if (v !== ok) { ok = v; change(); } };
+  function coupe() { if (es) { es.onopen = es.onmessage = es.onerror = null; es.close(); es = null; } pose(false); }
+  function ouvre() {
+    clearTimeout(plus); coupe(); if (mort || !sujets.length || !base || !window.EventSource) return; const s = es = new EventSource(`${base}/${sujets.join(',')}/sse?since=${depuis}`);
+    s.addEventListener('open', e => { if (e.data) try { t0 = JSON.parse(e.data).time; } catch (x) {} essais = 0; pose(true); }); s.onerror = () => { coupe(); clearTimeout(plus); plus = setTimeout(ouvre, Math.min(60000, 1500 * 2 ** essais++)); };
+    s.onmessage = e => { try { const m = JSON.parse(e.data); if (m.event !== 'message') return; depuis = m.time; recoit(m.topic, null, Uint8Array.from(atob(m.message), c => c.charCodeAt(0)), !!t0 && m.time < t0 - 1); } catch (x) {} };
+  }
+  return { pause: 0, ouvre, ok: () => ok, suis(l) { if (l.join() !== sujets.join()) { sujets = l; if (es || ok) ouvre(); } }, ferme() { mort = true; coupe(); }, reveille() { if (!es) { essais = 0; ouvre(); } },
+    async depose(s, c, reste) { if (mort || !base || Date.now() < this.pause) return; const r = await fetch(`${base}/${s}?firebase=no${reste ? '' : '&cache=no'}`, { method: 'POST', body: btoa(String.fromCharCode(...c)), keepalive: true }).catch(() => null); if (r && r.status === 429) this.pause = Date.now() + 1000 * (+r.headers.get('retry-after') || 90); } };
+}
+
 function relais(moi, tables) { // moi : le numéro de ce téléphone ; tables() : les codes des tables où il s'assoit
-  if (!window.crypto || !crypto.subtle || !window.WebSocket) return null; const S = 'oree/1/', BAT = 14000, PERDU = 36000, E = new TextEncoder(), D = new TextDecoder(), autres = new Map(), cles = {}; let fiche = {}, liste = [], co = null, attend = 0, dernier = 0, compte = 0, cache = document.hidden, adieux = [], tour = 0; const F = new Set(), C = new Set();
+  if (!window.crypto || !crypto.subtle || !window.WebSocket) return null; const S = 'oree/1/', BAT = 14000, PERDU = 36000, LENT = 100000, E = new TextEncoder(), D = new TextDecoder(), autres = new Map(), cles = {}; let fiche = {}, liste = [], co = null, attend = 0, dernier = 0, compte = 0, cache = document.hidden, adieux = [], tour = 0, sec = { t: 0, dit: '', plus: 0 }; const F = new Set(), C = new Set();
   const cle = c => cles[c] ||= (async () => { const h = async t => new Uint8Array(await crypto.subtle.digest('SHA-256', E.encode(THEME.id + t + c))), s = await h(' sujet '); return { sujet: S + [...s.slice(0, 10)].map(b => b.toString(16).padStart(2, '0')).join(''), k: await crypto.subtle.importKey('raw', await h(' cle '), 'AES-GCM', false, ['encrypt', 'decrypt']) }; })();
   const dis = () => { liste = [{ peer: moi, isMe: true, sameTab: true, kind: 'viewer', la: true, presence: fiche }, ...[...autres.values()].map(a => a.vue)]; const l = liste; F.forEach(f => f({ peers: l })); };
   const voit = (a, la) => { if (a.vue && a.vue.la === la && a.vue.presence === a.p) return false; a.vue = { peer: a.i, isMe: false, sameTab: false, kind: 'viewer', la, presence: a.p }; return true; };
-  async function recoit(sujet, c, vieux) { // une fiche arrive : on la déchiffre avec la clé de sa table, et on garde la plus récente
-    if (!c.length || c.length > 9000) return; const [base, i] = [sujet.slice(0, sujet.lastIndexOf('/')), sujet.slice(sujet.lastIndexOf('/') + 1)]; if (i === moi || !/^[a-z0-9]{10}$/.test(i)) return;
-    for (const t of tables()) { const q = await cle(t); if (q.sujet !== base) continue; let m; try { m = JSON.parse(D.decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: c.slice(0, 12) }, q.k, c.slice(12)))); } catch (e) { return; }
-      if (!m || m.i !== i || !Number.isFinite(m.t) || !m.p || typeof m.p !== 'object') return; let a = autres.get(i); if (!a) { if (autres.size > 60) return; autres.set(i, a = { i, t: 0, p: m.p, bat: 0 }); } if (m.t < a.t) return; const neuf = m.t > a.t; a.t = m.t; if (neuf && JSON.stringify(m.p) !== JSON.stringify(a.p)) a.p = m.p;
+  const tiret = s => s.replace(/\//g, '-');
+  async function recoit(base, i, c, vieux) { // une fiche arrive : on la déchiffre avec la clé de sa table, et on garde la plus récente (i est vide quand elle vient du secours)
+    if (!c.length || c.length > 9000 || i === moi || i && !/^[a-z0-9]{10}$/.test(i)) return;
+    for (const t of tables()) { const q = await cle(t); if ((i ? q.sujet : tiret(q.sujet)) !== base) continue; let m; try { m = JSON.parse(D.decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: c.slice(0, 12) }, q.k, c.slice(12)))); } catch (e) { return; }
+      if (!m || i && m.i !== i || m.i === moi || !/^[a-z0-9]{10}$/.test(m.i) || !Number.isFinite(m.t) || !m.p || typeof m.p !== 'object') return; let a = autres.get(i = m.i); if (!a) { if (autres.size > 60) return; autres.set(i, a = { i, t: 0, p: m.p, bat: 0 }); } if (!vieux) a[base === q.sujet ? 'fil' : 'sec'] = Date.now(); if (m.t < a.t) return; const neuf = m.t > a.t; a.t = m.t; if (neuf && JSON.stringify(m.p) !== JSON.stringify(a.p)) a.p = m.p;
       if (m.z) a.bat = 0; else if (!vieux) a.bat = Date.now(); if (voit(a, !!a.bat)) dis(); if (m.h && !vieux && neuf) setTimeout(() => envoie(), 40 + Math.random() * 160); return; }
   }
-  const fils = RELAIS.map(u => fil(u, 'oree', recoit, () => { const n = fils.some(f => f.ok()); if (n !== co) { co = n; C.forEach(f => f(n)); } if (n) envoie(1); }));
+  const change = () => { const n = fils.some(f => f.ok()) || secours.ok(); if (n !== co) { co = n; C.forEach(f => f(n)); } if (n) envoie(1); }, fils = RELAIS.map(u => fil(u, 'oree', (s, c, v) => recoit(s.slice(0, s.lastIndexOf('/')), s.slice(s.lastIndexOf('/') + 1), c, v), change)), secours = filSecours(SECOURS, recoit, change);
+  const seulSecours = a => a.sec && Date.now() - a.sec < 3e5 && Date.now() - (a.fil || 0) > 20000, auSecours = () => secours.ok() && (!fils.some(f => f.ok()) || [...autres.values()].some(seulSecours)); // on ne parle au secours que si on n'a que lui, ou si quelqu'un en face n'a que lui
   const ferme = async (t, m) => { const q = await cle(t), iv = crypto.getRandomValues(new Uint8Array(12)), x = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, q.k, E.encode(JSON.stringify({ i: moi, ...m })))), c = new Uint8Array(12 + x.length); c.set(iv); c.set(x, 12); return [q.sujet + '/' + moi, c]; };
   const pose = (l, reste) => { for (const f of fils) if (f.ok()) for (const [s, c] of l) { if (!reste && f.mot[s] !== 0) f.depose(s, [], true); f.depose(s, c, reste); f.mot[s] = reste ? 1 : 0; } }; // une fiche qui n'a plus rien d'important est décrochée du relais
+  function aide(l, reste, bonjour) { // au secours, seulement ce qui change vraiment, et pas plus d'une fois toutes les deux secondes
+    const d = JSON.stringify({ ...fiche, p: (fiche.p || []).map(x => [x.k, x.a, x.t]) }), n = Date.now(); sec.bon = sec.bon || bonjour; if (!sec.bon && d === sec.dit && n - sec.t < LENT) return; clearTimeout(sec.plus); if (n - sec.t < 2000) { sec.plus = setTimeout(() => envoie(sec.bon), 2050 - (n - sec.t)); return; }
+    sec.t = n; sec.dit = d; sec.bon = 0; for (const [s, c] of l) secours.depose(tiret(s.slice(0, s.lastIndexOf('/'))), c, reste);
+  }
   async function envoie(bonjour) { // dépose ma fiche sur toutes mes tables, chez tous les relais ; prépare aussi l'adieu, car en se mettant en veille le téléphone ne laisse plus le temps de chiffrer
     if (cache) return; clearTimeout(attend); attend = 0; dernier = Date.now(); const n = ++tour, p = fiche, reste = !!(p.i || p.r || (p.p || []).some(x => x.a)), T = tables(), t = Math.max(compte + 1, Date.now()); compte = t + 1;
-    const l = await Promise.all(T.map(x => ferme(x, { t, ...(bonjour ? { h: 1 } : {}), p }))); if (!cache) pose(l, reste); const z = await Promise.all(T.map(x => ferme(x, { t: t + 1, z: 1, p }))); if (n === tour) adieux = [z, reste];
+    const l = await Promise.all(T.map(x => ferme(x, { t, ...(bonjour ? { h: 1 } : {}), p }))); if (!cache) { pose(l, reste); if (auSecours()) aide(l, reste, bonjour); } const z = await Promise.all(T.map(x => ferme(x, { t: t + 1, z: 1, p }))); if (n === tour) adieux = [z, reste];
   }
   const bientot = () => { if (!attend) attend = setTimeout(() => envoie(), Math.max(30, 260 - (Date.now() - dernier))); };
-  const suis = async () => { const l = (await Promise.all(tables().map(cle))).map(q => q.sujet + '/+'); fils.forEach(f => f.suis(l)); };
-  suis().then(() => fils.forEach(f => f.ouvre())); setInterval(() => { if (!cache && Date.now() - dernier > BAT) envoie(); let ch = false; for (const a of autres.values()) if (a.bat && Date.now() - a.bat > PERDU) { a.bat = 0; ch = voit(a, false) || ch; } if (ch) dis(); }, 2500);
-  const part = () => { if (!cache) { cache = true; if (adieux[0]) pose(...adieux); } }, revient = () => { if (cache) { cache = false; fils.forEach(f => f.reveille()); envoie(1); } };
-  document.addEventListener('visibilitychange', () => document.hidden ? part() : revient()); addEventListener('pagehide', part); addEventListener('pageshow', revient); addEventListener('online', () => fils.forEach(f => f.reveille())); dis();
-  return { async presence(p) { const x = { ...fiche, ...p }; for (const k in x) if (x[k] === null) delete x[k]; const g = JSON.stringify(x); if (g.length > 6000) throw { code: 'invalid_argument' }; fiche = JSON.parse(g); dis(); bientot(); }, peers: () => liste, onPeers(f) { F.add(f); queueMicrotask(() => f({ peers: liste })); return () => F.delete(f); }, connected: () => !!co, onConnection(f) { C.add(f); queueMicrotask(() => f(!!co)); return () => C.delete(f); }, async change() { await suis(); envoie(1); }, dors() { cache = true; fils.forEach(f => f.ferme()); } };
+  const suis = async () => { const l = (await Promise.all(tables().map(cle))).map(q => q.sujet + '/+'); fils.forEach(f => f.suis(l)); secours.suis(l.map(s => tiret(s.slice(0, -2)))); };
+  suis().then(() => { fils.forEach(f => f.ouvre()); setTimeout(() => secours.ouvre(), fils.length ? 2500 : 0); }); setInterval(() => { if (!cache && Date.now() - dernier > BAT) envoie(); let ch = false; for (const a of autres.values()) if (a.bat && Date.now() - a.bat > (seulSecours(a) ? LENT * 2.3 : PERDU)) { a.bat = 0; ch = voit(a, false) || ch; } if (ch) dis(); }, 2500);
+  const part = () => { if (!cache) { cache = true; if (adieux[0]) { pose(...adieux); if (auSecours()) for (const [s, c] of adieux[0]) secours.depose(tiret(s.slice(0, s.lastIndexOf('/'))), c, adieux[1]); } } }, revient = () => { if (cache) { cache = false; [...fils, secours].forEach(f => f.reveille()); envoie(1); } };
+  document.addEventListener('visibilitychange', () => document.hidden ? part() : revient()); addEventListener('pagehide', part); addEventListener('pageshow', revient); addEventListener('online', () => [...fils, secours].forEach(f => f.reveille())); dis();
+  return { async presence(p) { const x = { ...fiche, ...p }; for (const k in x) if (x[k] === null) delete x[k]; const g = JSON.stringify(x); if (g.length > 6000) throw { code: 'invalid_argument' }; fiche = JSON.parse(g); dis(); bientot(); }, peers: () => liste, onPeers(f) { F.add(f); queueMicrotask(() => f({ peers: liste })); return () => F.delete(f); }, connected: () => !!co, onConnection(f) { C.add(f); queueMicrotask(() => f(!!co)); return () => C.delete(f); }, async change() { await suis(); envoie(1); }, dors() { cache = true; [...fils, secours].forEach(f => f.ferme()); } };
 }
 /* ============ PAGE WEB À PART ============
    Ce qui n'existe que quand le jeu vit à sa propre adresse : le lien d'invitation, l'icône sur l'écran d'accueil, le jeu sans connexion. */
