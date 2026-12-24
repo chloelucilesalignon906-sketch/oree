@@ -274,7 +274,7 @@ svg.i{width:1.1em;height:1.1em;fill:currentColor;vertical-align:-.18em;flex:none
 </main>
 
 <script>
-const THEME = {"id": "oree", "nom": "Orée", "version": "0.5.1", "mots": {"collection": "Grimoire", "peuple": "Peuple", "choisir": "Choisis ton peuple", "chargement": "On prépare les cartes…", "une": "une luciole", "res": "luciole", "ress": "lucioles", "deress": "de lucioles", "paient": "Ce sont elles qui paient tes cartes."}, "eclats": {"elfes": ["#d9ff9a", "#7ddc5a", "#fff6c0"], "noirs": ["#e58cff", "#9a4dff", "#ffd0ff"], "druides": ["#ffd27a", "#c98a3a", "#cfe88a"], "fees": ["#ffb3d1", "#fff0c0", "#ff7ab0"], "ondins": ["#9af5ff", "#4ac6e0", "#eaffff"], "nains": ["#ffb36b", "#ff6a2a", "#ffe9b0"], "gobelins": ["#e8ffa0", "#a8c43a", "#ffe9a8"], "dragons": ["#ffd07a", "#ff4a2a", "#fff0c0"], "neutre": ["#dfe9ff", "#9fb4e0", "#ffe9b0"]}}, COUSU = '349cf0ff'; // COUSU : deux jeux ne jouent ensemble que s'ils ont les mêmes cartes et les mêmes règles
+const THEME = {"id": "oree", "nom": "Orée", "version": "0.5.2", "mots": {"collection": "Grimoire", "peuple": "Peuple", "choisir": "Choisis ton peuple", "chargement": "On prépare les cartes…", "une": "une luciole", "res": "luciole", "ress": "lucioles", "deress": "de lucioles", "paient": "Ce sont elles qui paient tes cartes."}, "eclats": {"elfes": ["#d9ff9a", "#7ddc5a", "#fff6c0"], "noirs": ["#e58cff", "#9a4dff", "#ffd0ff"], "druides": ["#ffd27a", "#c98a3a", "#cfe88a"], "fees": ["#ffb3d1", "#fff0c0", "#ff7ab0"], "ondins": ["#9af5ff", "#4ac6e0", "#eaffff"], "nains": ["#ffb36b", "#ff6a2a", "#ffe9b0"], "gobelins": ["#e8ffa0", "#a8c43a", "#ffe9a8"], "dragons": ["#ffd07a", "#ff4a2a", "#fff0c0"], "neutre": ["#dfe9ff", "#9fb4e0", "#ffe9b0"]}}, COUSU = '349cf0ff'; // COUSU : deux jeux ne jouent ensemble que s'ils ont les mêmes cartes et les mêmes règles
 const POIDS_IMG = {"druides": 1118450, "elfes": 802688, "noirs": 894988, "nains": 905336, "neutre": 1586101, "dragons": 1589320, "fees": 1340356, "ondins": 1040096, "gobelins": 1019483, "commun": 1091891}, VERS_IMG = {"druides": "c144c9", "elfes": "32e30b", "noirs": "c336a1", "nains": "803071", "neutre": "b3249d", "dragons": "ba3679", "fees": "64602a", "ondins": "668a1a", "gobelins": "ccee41", "commun": "8169a0"}, WEB = true;
 /* ============ CARTES ============
    c : coût en lucioles · fam : famille · at/pv : attaque et vie · k : talents
@@ -1230,19 +1230,19 @@ $('#accueil').style.backgroundImage = $('#fond-large').style.backgroundImage = `
    Chaque téléphone y dépose sa fiche, toujours complète et datée, chiffrée avec le code de la table : le relais ne voit que du bruit.
    Une fiche importante (un défi, un coup pas encore reçu) y reste accrochée pour celui qui n'est pas là.
    Même mode d'emploi que la salle de Claude : presence, onPeers, onConnection, peers, connected. */
-const RELAIS = window.__relais || THEME.relais || ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'];
+const RELAIS = window.__relais || THEME.relais || ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt', 'wss://public.cloud.shiftr.io/ public public']; // le dernier passe par la porte ordinaire du web (443), que tous les Wi-Fi laissent ouverte ; après l'adresse : le nom et le mot de passe publics qu'il demande
 const SECOURS = window.__secours ?? THEME.secours ?? 'https://ntfy.sh';
 const LETTRES = '23456789abcdefghjkmnpqrstuvwxyz', estTable = c => typeof c === 'string' && /^[2-9a-hjkmnp-z]{8}$/.test(c), codeNeuf = (n = 8) => [...crypto.getRandomValues(new Uint8Array(n))].map(x => LETTRES[x % LETTRES.length]).join('');
 
 function fil(url, qui, recoit, change) { // un fil vers un relais : il s'ouvre, s'abonne, et se répare tout seul
-  let ws = null, ok = false, mort = false, reste = new Uint8Array(0), essais = 0, plus = 0, garde = 0, vu = 0, sujets = [], num = 1; const E = new TextEncoder(), D = new TextDecoder();
+  let ws = null, ok = false, mort = false, reste = new Uint8Array(0), essais = 0, plus = 0, garde = 0, vu = 0, sujets = [], num = 1; const E = new TextEncoder(), D = new TextDecoder(), [adr, nom, passe] = url.split(' ');
   const mot = s => { const b = E.encode(s); return [b.length >> 8, b.length & 255, ...b]; }, paquet = (t, c) => { const l = [t]; let n = c.length; do { let o = n % 128; n = Math.floor(n / 128); l.push(n ? o | 128 : o); } while (n); const p = new Uint8Array(l.length + c.length); p.set(l); p.set(c, l.length); return p; };
   const dit = p => { if (ws && ws.readyState === 1) ws.send(p); }, pose = v => { if (v !== ok) { ok = v; change(); } }, abonne = l => { if (l.length) { num = num % 65000 + 1; dit(paquet(0x82, [num >> 8, num & 255, ...l.flatMap(s => [...mot(s), 0])])); } };
   function coupe() { const s = ws; ws = null; clearInterval(garde); if (s) { s.onopen = s.onmessage = s.onclose = s.onerror = null; try { s.close(); } catch (e) {} } pose(false); }
   function plusTard() { coupe(); clearTimeout(plus); if (mort) return; plus = setTimeout(ouvre, Math.min(20000, 700 * 2 ** essais++) * (.7 + Math.random() * .6)); }
   function ouvre() {
-    clearTimeout(plus); coupe(); if (mort) return; let s; try { s = ws = new WebSocket(url, 'mqtt'); } catch (e) { return plusTard(); } s.binaryType = 'arraybuffer'; reste = new Uint8Array(0); const t0 = vu = Date.now();
-    s.onopen = () => dit(paquet(0x10, [...mot('MQTT'), 4, 2, 0, 60, ...mot(qui + codeNeuf(5))])); s.onmessage = e => { vu = Date.now(); lis(new Uint8Array(e.data)); }; s.onclose = s.onerror = plusTard;
+    clearTimeout(plus); coupe(); if (mort) return; let s; try { s = ws = new WebSocket(adr, 'mqtt'); } catch (e) { return plusTard(); } s.binaryType = 'arraybuffer'; reste = new Uint8Array(0); const t0 = vu = Date.now();
+    s.onopen = () => dit(paquet(0x10, [...mot('MQTT'), 4, nom ? 0xC2 : 2, 0, 60, ...mot(qui + codeNeuf(5)), ...(nom ? [...mot(nom), ...mot(passe || '')] : [])])); s.onmessage = e => { vu = Date.now(); lis(new Uint8Array(e.data)); }; s.onclose = s.onerror = plusTard;
     garde = setInterval(() => { if (!ok && Date.now() - t0 > 9000 || ok && Date.now() - vu > 50000) return plusTard(); if (ok && Date.now() - vu > 20000) dit(paquet(0xC0, [])); }, 4000);
   }
   function lis(b) { // le relais peut couper ou coller les messages : on recolle avant de lire
@@ -1255,15 +1255,15 @@ function fil(url, qui, recoit, change) { // un fil vers un relais : il s'ouvre, 
 }
 
 function filSecours(base, recoit, change) { // ntfy : on écoute en continu, on parle peu (le service limite le nombre de messages par jour)
-  let es = null, ok = false, mort = false, sujets = [], depuis = '12h', plus = 0, essais = 0, t0 = 0; const pose = v => { if (v !== ok) { ok = v; change(); } };
+  let es = null, ok = false, refus = 0, mort = false, sujets = [], depuis = '12h', plus = 0, essais = 0, t0 = 0; const pose = (v, r = refus) => { const avant = ok && !refus; ok = v; refus = r; if ((ok && !refus) !== avant) change(); }; // refus : il nous laisse écouter, mais pas parler
   function coupe() { if (es) { es.onopen = es.onmessage = es.onerror = null; es.close(); es = null; } pose(false); }
   function ouvre() {
     clearTimeout(plus); coupe(); if (mort || !sujets.length || !base || !window.EventSource) return; const s = es = new EventSource(`${base}/${sujets.join(',')}/sse?since=${depuis}`);
     s.addEventListener('open', e => { if (e.data) try { t0 = JSON.parse(e.data).time; } catch (x) {} essais = 0; pose(true); }); s.onerror = () => { coupe(); clearTimeout(plus); plus = setTimeout(ouvre, Math.min(60000, 1500 * 2 ** essais++)); };
     s.onmessage = e => { try { const m = JSON.parse(e.data); if (m.event !== 'message') return; depuis = m.time; recoit(m.topic, null, Uint8Array.from(atob(m.message), c => c.charCodeAt(0)), !!t0 && m.time < t0 - 1); } catch (x) {} };
   }
-  return { pause: 0, ouvre, ok: () => ok, suis(l) { if (l.join() !== sujets.join()) { sujets = l; if (es || ok) ouvre(); } }, ferme() { mort = true; coupe(); }, reveille() { if (!es) { essais = 0; ouvre(); } },
-    async depose(s, c, reste) { if (mort || !base || Date.now() < this.pause) return; const r = await fetch(`${base}/${s}?firebase=no${reste ? '' : '&cache=no'}`, { method: 'POST', body: btoa(String.fromCharCode(...c)), keepalive: true }).catch(() => null); if (r && r.status === 429) this.pause = Date.now() + 1000 * (+r.headers.get('retry-after') || 90); } };
+  return { pause: 0, ouvre, ok: () => ok && !refus, essaie: () => ok && Date.now() - refus > 60000, suis(l) { if (l.join() !== sujets.join()) { sujets = l; if (es || ok) ouvre(); } }, ferme() { mort = true; coupe(); }, reveille() { if (!es) { essais = 0; ouvre(); } },
+    async depose(s, c, reste) { if (mort || !base || Date.now() < this.pause) return; const r = await fetch(`${base}/${s}?firebase=no${reste ? '' : '&cache=no'}`, { method: 'POST', body: btoa(String.fromCharCode(...c)), keepalive: true }).catch(() => null); if (r && r.status === 429) this.pause = Date.now() + 1000 * (+r.headers.get('retry-after') || 90); if (!mort) pose(ok, r && r.ok ? 0 : Date.now()); } };
 }
 
 function relais(moi, tables) { // moi : le numéro de ce téléphone ; tables() : les codes des tables où il s'assoit
@@ -1279,11 +1279,11 @@ function relais(moi, tables) { // moi : le numéro de ce téléphone ; tables() 
       if (m.z) a.bat = 0; else if (!vieux) a.bat = Date.now(); if (voit(a, !!a.bat)) dis(); if (m.h && !vieux && neuf) setTimeout(() => envoie(), 40 + Math.random() * 160); return; }
   }
   const change = () => { const n = fils.some(f => f.ok()) || secours.ok(); if (n !== co) { co = n; C.forEach(f => f(n)); } if (n) envoie(1); }, fils = RELAIS.map(u => fil(u, 'oree', (s, c, v) => recoit(s.slice(0, s.lastIndexOf('/')), s.slice(s.lastIndexOf('/') + 1), c, v), change)), secours = filSecours(SECOURS, recoit, change);
-  const seulSecours = a => a.sec && Date.now() - a.sec < 3e5 && Date.now() - (a.fil || 0) > 20000, auSecours = () => secours.ok() && (!fils.some(f => f.ok()) || [...autres.values()].some(seulSecours)); // on ne parle au secours que si on n'a que lui, ou si quelqu'un en face n'a que lui
+  const seulSecours = a => a.sec && Date.now() - a.sec < 3e5 && Date.now() - (a.fil || 0) > 20000, auSecours = () => secours.essaie() && (!fils.some(f => f.ok()) || [...autres.values()].some(seulSecours)); // on ne parle au secours que si on n'a que lui, ou si quelqu'un en face n'a que lui
   const ferme = async (t, m) => { const q = await cle(t), iv = crypto.getRandomValues(new Uint8Array(12)), x = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, q.k, E.encode(JSON.stringify({ i: moi, ...m })))), c = new Uint8Array(12 + x.length); c.set(iv); c.set(x, 12); return [q.sujet + '/' + moi, c]; };
   const pose = (l, reste) => { for (const f of fils) if (f.ok()) for (const [s, c] of l) { if (!reste && f.mot[s] !== 0) f.depose(s, [], true); f.depose(s, c, reste); f.mot[s] = reste ? 1 : 0; } }; // une fiche qui n'a plus rien d'important est décrochée du relais
   function aide(l, reste, bonjour) { // au secours, seulement ce qui change vraiment, et pas plus d'une fois toutes les deux secondes
-    const d = JSON.stringify({ ...fiche, p: (fiche.p || []).map(x => [x.k, x.a, x.t]) }), n = Date.now(); sec.bon = sec.bon || bonjour; if (!sec.bon && d === sec.dit && n - sec.t < LENT) return; clearTimeout(sec.plus); if (n - sec.t < 2000) { sec.plus = setTimeout(() => envoie(sec.bon), 2050 - (n - sec.t)); return; }
+    const d = JSON.stringify({ ...fiche, p: (fiche.p || []).map(x => [x.k, x.a, x.t]) }), n = Date.now(); sec.bon = sec.bon || bonjour; if (!sec.bon && secours.ok() && d === sec.dit && n - sec.t < LENT) return; clearTimeout(sec.plus); if (n - sec.t < 2000) { sec.plus = setTimeout(() => envoie(sec.bon), 2050 - (n - sec.t)); return; }
     sec.t = n; sec.dit = d; sec.bon = 0; for (const [s, c] of l) secours.depose(tiret(s.slice(0, s.lastIndexOf('/'))), c, reste);
   }
   async function envoie(bonjour) { // dépose ma fiche sur toutes mes tables, chez tous les relais ; prépare aussi l'adieu, car en se mettant en veille le téléphone ne laisse plus le temps de chiffrer
@@ -1301,10 +1301,10 @@ function relais(moi, tables) { // moi : le numéro de ce téléphone ; tables() 
    Ce qui n'existe que quand le jeu vit à sa propre adresse : le lien d'invitation, l'icône sur l'écran d'accueil, le jeu sans connexion. */
 const IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1, POSEE = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 const adresse = (q, l = 't') => `${location.origin}${location.pathname.replace(/index\.html$/, '')}#${l}=${q}`, lienTable = () => { if (!estTable(R.table)) { R.table = codeNeuf(); gardeR(); if (Salle.r) Salle.r.change(); } return adresse(R.table); };
-const garnis = plus => { if (IOS && !POSEE) { const t = mesTables(); try { history.replaceState(null, '', t.length ? '#t=' + (plus ? t.join('.') + `&moi=${R.id}.${hex(nomNet(R.nom)) || '0'}.${R.moi}` : (R.tables || [])[0] || t[0]) : location.pathname); } catch (e) {} } }; // sur iPhone, l'appli posée sur l'écran d'accueil a sa propre mémoire : l'adresse lui transmet la table et le joueur
+const garnis = plus => { if (IOS && !POSEE) { const t = mesTables(); try { history.replaceState(null, '', t.length ? '#t=' + (plus ? t.join('.') + `&moi=${R.id}.${hex(nomNet(R.nom)) || '0'}.${R.moi}` : (R.tables || [])[0] || t[0]) + '&vu' : location.pathname); } catch (e) {} } }; // sur iPhone, l'appli posée sur l'écran d'accueil a sa propre mémoire : l'adresse lui transmet la table et le joueur
 function arrive() { // on vient d'un lien : on s'assoit à la table de celui qui l'a envoyé, ou on ouvre le tour qu'il contient
   const c = /[#&]m=([\w-]{10,3000})/.exec(location.hash), m = /[#&]t=([2-9a-hjkmnp-z.]+)/.exec(location.hash), z = /[#&]moi=([a-z0-9]{10})\.([0-9a-f]+)\.([a-z]+)/.exec(location.hash); if (z && !R.id) { R.id = z[1]; R.nom = nomNet(dehex(z[2])); if (DOMS.includes(z[3])) R.moi = z[3]; gardeR(); }
-  const n = m ? m[1].split('.').filter(c => estTable(c) && !mesTables().includes(c)) : []; if (n.length) { R.tables = [...n, ...(R.tables || [])].slice(0, 8); gardeR(); } if (IOS && !POSEE) garnis(); else if (location.hash && !POSEE) { try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} } return c ? c[1] : n.length && !POSEE;
+  const n = m ? m[1].split('.').filter(c => estTable(c) && !mesTables().includes(c)) : []; if (n.length) { R.tables = [...n, ...(R.tables || [])].slice(0, 8); gardeR(); } const vu = /[#&]vu\b/.test(location.hash); if (IOS && !POSEE) garnis(); else if (location.hash && !IOS) { try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} } return c ? c[1] : !!m && (n.length > 0 || !vu) && !(IOS && POSEE); // « vu » : c'est l'adresse que le jeu a écrite lui-même, pas un lien qu'on vient de toucher
 }
 async function invite() {
   const url = lienTable(), text = `Viens m’affronter sur ${THEME.nom} ! Touche le lien, le jeu s’ouvre tout de suite.`; Sons.joue('touche');
@@ -1314,6 +1314,7 @@ async function invite() {
 let offre = null; const boutonPose = () => { $('#poser').hidden = POSEE || !(offre || IOS); };
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); offre = e; boutonPose(); }); addEventListener('appinstalled', () => { offre = null; $('#poser').hidden = true; });
 $('#poser').onclick = async () => { Sons.joue('touche'); if (offre) { const p = offre; offre = null; p.prompt(); try { await p.userChoice; } catch (e) {} return boutonPose(); } garnis(1); ouvre('installer'); }; $('#installer .bt').onclick = () => { ferme('installer'); garnis(); }; boutonPose();
+addEventListener('hashchange', () => { const a = arrive(); if (!a) return; if (typeof a === 'string') return ouvreCode(a); if (Salle.r) Salle.r.change(); if (!enDuel()) { DUO = null; G = null; ouvreSalon(); } else if (!Salle.r) relie(); }); // le jeu était déjà ouvert quand on a touché le lien
 if (IOS) $('link[rel=manifest]')?.remove(); // sans lui, l'iPhone garde l'adresse complète, donc la table du copain
 if ('serviceWorker' in navigator && isSecureContext) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 if (POSEE) setTimeout(async () => { for (const n of Object.keys(POIDS_IMG)) if (!paquets[n]) await fetch(`img/${n}.json?v=${VERS_IMG[n]}`).then(r => r.blob()).catch(() => {}); }, 25000); // posé sur l'écran d'accueil, le jeu range tous ses peuples dans le téléphone, pour jouer sans connexion
@@ -1528,7 +1529,7 @@ function recoitCode(txt) { // renvoie ce qui ne va pas, ou '' si tout est bon
   neuf = avance({ k: c.k, r: 1 - D.r, o: c.o || 0, f: c.f || 0, h: c.h || '', a: c.a }) || neuf; if (!neuf) return `Ce message, tu l’as déjà joué. Attends la suite de ${D.n[1 - D.r]}.`; rangeDuels(); ferme('lettre'); if (DUO !== D) { if (enDuel()) quitte(); reprendDuel(D); } return '';
 }
 async function copieTexte(t) { try { await navigator.clipboard.writeText(t); return true; } catch (e) { const a = el('textarea'); a.value = t; a.style.cssText = 'position:fixed;top:0;opacity:0;user-select:text;-webkit-user-select:text'; document.body.append(a); a.focus(); a.setSelectionRange(0, t.length); let ok = false; try { ok = document.execCommand('copy'); } catch (e) {} a.remove(); return ok; } }
-async function ouvreCode(c) { await ouvreSalon(); const e = recoitCode(c); if (e) dis(e, 7000); }
+async function ouvreCode(c) { if (!enDuel()) { DUO = null; G = null; await ouvreSalon(); } const e = recoitCode(c); if (e) dis(e, 7000); }
 function inviteParLettre() { if (WEB) { lienTable(); relie(); } const D = { m: 'loin', par: 'lettre', k: id6(), r: 0, n: [monNom(), ''], d: [R.moi, null], l: [ecritDeck(R.moi, deckPris(R.moi).l), null], g: [alea(), null], pr: 0, a: [[], []], f: 0, vu: 0, t: Date.now() }; duels.unshift(D); rangeDuels(); majSalon(); ouvreLettre(D); }
 function ouvreLettre(D) {
   const v = ouvre('lettre'), lui = D && D.n[1 - D.r]; v.innerHTML = `<h2>${!D ? 'Par messages' : lui ? 'À lui de jouer' : 'Invite ton copain'}</h2>`; if (lui) $('h2', v).textContent = `À ${lui} de jouer`;
